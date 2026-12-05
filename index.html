@@ -41,8 +41,8 @@
       display: none;
       justify-content: space-between;
       align-items: center;
-      pointer-events: none;
-      z-index: 10;
+      pointer-events: auto;
+      z-index: 30;
     }
     .hud-pill {
       background: rgba(255, 255, 255, 0.94);
@@ -79,6 +79,9 @@
       justify-content: center;
       padding: 16px;
       z-index: 20;
+    }
+    .overlay.hidden {
+      display: none !important;
     }
     .card {
       background: #fffbeb;
@@ -179,7 +182,7 @@
     </div>
   </div>
 
-  <div class="overlay" id="endScreen" style="display: none;">
+  <div class="overlay hidden" id="endScreen">
     <div class="card">
       <div class="title">Que aventura legal!</div>
       <div class="subtitle" id="endSummary">Corações: 0 • Distância: 0m</div>
@@ -199,6 +202,9 @@
       const scoreDist = document.getElementById('scoreDist');
       const endSummary = document.getElementById('endSummary');
       const voiceBtn = document.getElementById('voiceBtn');
+      const startBtn = document.getElementById('startBtn');
+      const retryBtn = document.getElementById('retryBtn');
+      const homeBtn = document.getElementById('homeBtn');
 
       const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'L', 'M', 'N', 'O', 'P', 'R', 'S', 'T', 'U', 'V'];
       const NUMBERS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
@@ -237,6 +243,8 @@
       let stripes = [];
       let trees = [];
       let useThree = false;
+      let fallbackCanvas = null;
+      let fallbackCtx = null;
 
       function speakChild(phrase) {
         if (!voiceEnabled || !('speechSynthesis' in window)) return;
@@ -268,6 +276,13 @@
         hearts = [];
       }
 
+      function showMenu() {
+        gameState = 'menu';
+        hud.style.display = 'none';
+        endScreen.classList.add('hidden');
+        menuScreen.classList.remove('hidden');
+      }
+
       function startNewRun() {
         clearEntities();
         player.lane = 1;
@@ -285,36 +300,30 @@
         heartCooldown = 0.6;
         gameState = 'playing';
 
-        menuScreen.style.display = 'none';
-        endScreen.style.display = 'none';
+        menuScreen.classList.add('hidden');
+        endScreen.classList.add('hidden');
         hud.style.display = 'flex';
         syncHud();
-        speakChild('Eba! Vamos correr em 3D!');
+        speakChild('Eba! Vamos correr!');
       }
 
       document.querySelectorAll('.mode-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', function () {
           document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          selectedMode = btn.dataset.mode;
+          this.classList.add('active');
+          selectedMode = this.getAttribute('data-mode') || 'letras';
         });
       });
 
-      voiceBtn.addEventListener('click', () => {
+      voiceBtn.addEventListener('click', function () {
         voiceEnabled = !voiceEnabled;
         voiceBtn.textContent = voiceEnabled ? '🔊 Voz' : '🔇 Mudo';
         if (voiceEnabled) speakChild('Voz ligada!');
       });
 
-      document.getElementById('homeBtn').addEventListener('click', () => {
-        gameState = 'menu';
-        hud.style.display = 'none';
-        endScreen.style.display = 'none';
-        menuScreen.style.display = 'flex';
-      });
-
-      document.getElementById('startBtn').addEventListener('click', startNewRun);
-      document.getElementById('retryBtn').addEventListener('click', startNewRun);
+      homeBtn.addEventListener('click', showMenu);
+      startBtn.addEventListener('click', startNewRun);
+      retryBtn.addEventListener('click', startNewRun);
 
       function changeLane(delta) {
         if (gameState !== 'playing') return;
@@ -401,6 +410,19 @@
         }
 
         return new THREE.CanvasTexture(c);
+      }
+
+      function initFallback2D() {
+        container.innerHTML = '';
+        fallbackCanvas = document.createElement('canvas');
+        fallbackCtx = fallbackCanvas.getContext('2d');
+        container.appendChild(fallbackCanvas);
+        const resize2D = () => {
+          fallbackCanvas.width = window.innerWidth;
+          fallbackCanvas.height = window.innerHeight;
+        };
+        resize2D();
+        window.addEventListener('resize', resize2D);
       }
 
       function initThreeScene() {
@@ -539,253 +561,4 @@
           rider.add(head);
 
           const crown = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.28, 0.32, 0.24, 7),
-            new THREE.MeshLambertMaterial({ color: '#fbbf24' })
-          );
-          crown.position.y = 1.38;
-          rider.add(crown);
-
-          root.add(rider);
-          scene.add(root);
-          samuel3D = { root, rider, frontWheel, backWheel };
-          return true;
-        } catch (err) {
-          return false;
-        }
-      }
-
-      useThree = initThreeScene();
-
-      function spawnObstacle() {
-        const lane = Math.floor(Math.random() * 3);
-        const edu = getEducationalItem();
-        const kinds = ['jump', 'duck', 'block'];
-        const kind = kinds[Math.floor(Math.random() * kinds.length)];
-        let mesh = null;
-
-        if (useThree && scene) {
-          const group = new THREE.Group();
-          if (kind === 'jump') {
-            const tex = createTextTexture(edu.value, edu.typeLabel, '#f59e0b', '#ffffff');
-            const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 0.85), new THREE.MeshLambertMaterial({ map: tex }));
-            box.position.y = 0.425;
-            group.add(box);
-          } else if (kind === 'duck') {
-            const postMat = new THREE.MeshLambertMaterial({ color: '#78350f' });
-            const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 8), postMat);
-            p1.position.set(-0.75, 1.1, 0);
-            const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 8), postMat);
-            p2.position.set(0.75, 1.1, 0);
-            const tex = createTextTexture(edu.value, edu.typeLabel, '#3b82f6', '#ffffff');
-            const bar = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.85, 0.6), new THREE.MeshLambertMaterial({ map: tex }));
-            bar.position.y = 1.75;
-            group.add(p1, p2, bar);
-          } else {
-            const tex = createTextTexture(edu.value, edu.typeLabel, '#8b5cf6', '#fef08a');
-            const block = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.9, 1.1), new THREE.MeshLambertMaterial({ map: tex }));
-            block.position.y = 0.95;
-            group.add(block);
-          }
-          group.position.set((lane - 1) * laneWidth, 0, -58);
-          scene.add(group);
-          mesh = group;
-        }
-
-        obstacles.push({
-          lane,
-          z: -58,
-          kind,
-          typeLabel: edu.typeLabel,
-          value: edu.value,
-          announced: false,
-          mesh
-        });
-      }
-
-      function spawnHeart() {
-        const lane = Math.floor(Math.random() * 3);
-        const lift = Math.random() < 0.35 ? 1.45 : 0.75;
-        let mesh = null;
-        if (useThree && scene) {
-          mesh = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.42, 1),
-            new THREE.MeshLambertMaterial({ color: '#ec4899' })
-          );
-          mesh.position.set((lane - 1) * laneWidth, lift, -58);
-          scene.add(mesh);
-        }
-        hearts.push({ lane, z: -58, lift, mesh });
-      }
-
-      function startFallAnimation() {
-        gameState = 'falling';
-        player.fallTimer = 0.85;
-        player.lives = Math.max(0, player.lives - 1);
-        syncHud();
-        speakChild('Ai ai ai! Caiu do triciclo!');
-      }
-
-      let lastTime = performance.now();
-
-      function loop(now) {
-        requestAnimationFrame(loop);
-        const dt = Math.min(0.05, (now - lastTime) / 1000);
-        lastTime = now;
-        const timeSec = now / 1000;
-
-        const moveSpeed = gameState === 'playing' ? player.speed : 0;
-
-        if (gameState === 'playing') {
-          player.speed = Math.min(24, player.speed + dt * 0.22);
-          player.distance += player.speed * dt * 1.15;
-
-          const targetX = (player.lane - 1) * laneWidth;
-          player.x += (targetX - player.x) * Math.min(1, dt * 14);
-
-          if (player.jumping) {
-            player.y += player.vy * dt;
-            player.vy -= 29 * dt;
-            if (player.y <= 0) {
-              player.y = 0;
-              player.vy = 0;
-              player.jumping = false;
-            }
-          } else {
-            player.y = 0;
-          }
-
-          if (player.duckTimer > 0) {
-            player.duckTimer = Math.max(0, player.duckTimer - dt);
-          }
-
-          obstacleCooldown -= dt;
-          if (obstacleCooldown <= 0) {
-            spawnObstacle();
-            obstacleCooldown = Math.max(1.05, 1.85 - (player.speed - 14) * 0.06);
-          }
-
-          heartCooldown -= dt;
-          if (heartCooldown <= 0) {
-            spawnHeart();
-            heartCooldown = 0.72;
-          }
-
-          syncHud();
-        } else if (gameState === 'falling') {
-          player.fallTimer -= dt;
-          if (player.fallTimer <= 0) {
-            if (player.lives <= 0) {
-              gameState = 'gameover';
-              hud.style.display = 'none';
-              endScreen.style.display = 'flex';
-              endSummary.textContent = `Corações: ${player.hearts} • Distância: ${Math.floor(player.distance)}m`;
-            } else {
-              clearEntities();
-              player.lane = 1;
-              player.x = 0;
-              player.y = 0;
-              player.vy = 0;
-              player.jumping = false;
-              player.duckTimer = 0;
-              gameState = 'playing';
-              speakChild('Vamos lá de novo!');
-            }
-          }
-        }
-
-        if (useThree && scene && camera && renderer && samuel3D) {
-          if (moveSpeed > 0) {
-            for (const s of stripes) {
-              s.position.z += moveSpeed * dt;
-              if (s.position.z > 14) s.position.z -= 120;
-            }
-            for (const t of trees) {
-              t.position.z += moveSpeed * dt;
-              if (t.position.z > 12) t.position.z -= 108;
-            }
-            samuel3D.frontWheel.rotation.x -= moveSpeed * dt * 2.2;
-            samuel3D.backWheel.rotation.x -= moveSpeed * dt * 2.0;
-          }
-
-          samuel3D.root.position.set(player.x, player.y, 2.2);
-          if (gameState === 'falling') {
-            const p = 1 - Math.max(0, player.fallTimer / 0.85);
-            samuel3D.root.position.y = Math.sin(p * Math.PI) * 1.4;
-            samuel3D.root.rotation.z = p * 1.4;
-          } else {
-            samuel3D.root.rotation.z = (player.x - (player.lane - 1) * laneWidth) * -0.14;
-            samuel3D.root.rotation.x = player.jumping ? 0.14 : 0;
-          }
-          samuel3D.rider.scale.y = player.duckTimer > 0 ? 0.58 : 1;
-          samuel3D.rider.position.y = 0.85 + Math.sin(timeSec * 12) * (moveSpeed > 0 ? 0.04 : 0.015);
-        }
-
-        for (let i = hearts.length - 1; i >= 0; i--) {
-          const h = hearts[i];
-          if (moveSpeed > 0) h.z += moveSpeed * dt;
-          if (h.mesh) {
-            h.mesh.position.z = h.z;
-            h.mesh.rotation.y += 2.6 * dt;
-            h.mesh.position.y = h.lift + Math.sin(timeSec * 4 + i) * 0.12;
-          }
-          if (gameState === 'playing' && Math.abs(h.z - 2.2) < 1.1) {
-            const hx = (h.lane - 1) * laneWidth;
-            if (Math.abs(hx - player.x) < 1.15 && Math.abs(h.lift - (player.y + 0.9)) < 1.2) {
-              player.hearts += 1;
-              if (player.hearts % 15 === 0 && player.lives < 5) {
-                player.lives += 1;
-                speakChild('Ganhou mais uma vida!');
-              }
-              if (h.mesh && scene) scene.remove(h.mesh);
-              hearts.splice(i, 1);
-              syncHud();
-              continue;
-            }
-          }
-          if (h.z > 10) {
-            if (h.mesh && scene) scene.remove(h.mesh);
-            hearts.splice(i, 1);
-          }
-        }
-
-        for (let i = obstacles.length - 1; i >= 0; i--) {
-          const ob = obstacles[i];
-          if (moveSpeed > 0) ob.z += moveSpeed * dt;
-          if (ob.mesh) ob.mesh.position.z = ob.z;
-
-          if (gameState === 'playing' && !ob.announced && ob.z > -26) {
-            ob.announced = true;
-            speakChild(`${ob.typeLabel} ${ob.value}`);
-          }
-
-          if (gameState === 'playing' && Math.abs(ob.z - 2.2) < 0.95) {
-            const ox = (ob.lane - 1) * laneWidth;
-            const sameLane = Math.abs(ox - player.x) < 1.05;
-            let hit = false;
-            if (sameLane) {
-              if (ob.kind === 'jump' && player.y < 0.75) hit = true;
-              else if (ob.kind === 'duck' && player.duckTimer <= 0) hit = true;
-              else if (ob.kind === 'block') hit = true;
-            }
-            if (hit) {
-              startFallAnimation();
-              break;
-            }
-          }
-
-          if (ob.z > 10) {
-            if (ob.mesh && scene) scene.remove(ob.mesh);
-            obstacles.splice(i, 1);
-          }
-        }
-
-        if (useThree && scene && camera && renderer) {
-          renderer.render(scene, camera);
-        }
-      }
-
-      requestAnimationFrame(loop);
-    })();
-  </script>
-</body>
-</html>
+            new THREE.CylinderGeometry(0.28, 0.32, 0.24,
