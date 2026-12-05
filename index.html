@@ -1,4 +1,3 @@
-index.html
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -6,7 +5,7 @@ index.html
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#16a34a" />
   <link rel="manifest" href="./manifest.json" />
-  <title>Samuel — Pequenas Grandes Aventuras</title>
+  <title>Samuel — Pequenas Grandes Aventuras 3D</title>
   <style>
     * {
       box-sizing: border-box;
@@ -19,16 +18,21 @@ index.html
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #14532d;
+      background: #38bdf8;
       font-family: 'Trebuchet MS', 'Comic Sans MS', 'Segoe UI', Arial, sans-serif;
     }
-    canvas {
-      display: block;
+    #sceneContainer {
+      position: fixed;
+      inset: 0;
       width: 100vw;
       height: 100vh;
       touch-action: none;
     }
-
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
     #hud {
       position: fixed;
       top: 12px;
@@ -41,7 +45,7 @@ index.html
       z-index: 10;
     }
     .hud-pill {
-      background: rgba(255, 255, 255, 0.92);
+      background: rgba(255, 255, 255, 0.94);
       border: 3px solid #16a34a;
       border-radius: 18px;
       padding: 7px 13px;
@@ -66,11 +70,10 @@ index.html
       cursor: pointer;
       box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
     }
-
     .overlay {
       position: fixed;
       inset: 0;
-      background: linear-gradient(180deg, rgba(56, 189, 248, 0.82) 0%, rgba(74, 222, 128, 0.9) 100%);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.65) 0%, rgba(22, 163, 74, 0.72) 100%);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -88,7 +91,7 @@ index.html
       box-shadow: 0 16px 34px rgba(0, 0, 0, 0.28);
     }
     .title {
-      font-size: 27px;
+      font-size: 28px;
       font-weight: 900;
       color: #15803d;
       line-height: 1.15;
@@ -147,7 +150,7 @@ index.html
   </style>
 </head>
 <body>
-  <canvas id="gameCanvas"></canvas>
+  <div id="sceneContainer"></div>
 
   <div id="hud">
     <div class="hud-pill">
@@ -163,7 +166,7 @@ index.html
 
   <div class="overlay" id="menuScreen">
     <div class="card">
-      <div class="title">Samuel</div>
+      <div class="title">Samuel 3D</div>
       <div class="subtitle">Pequenas Grandes Aventuras na Floresta</div>
       <div class="mode-grid">
         <button class="mode-btn active" data-mode="letras">🔤 Letras</button>
@@ -184,10 +187,18 @@ index.html
     </div>
   </div>
 
-  <script>
-    const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
 
+  <script type="module">
+    import * as THREE from 'three';
+
+    const container = document.getElementById('sceneContainer');
     const hud = document.getElementById('hud');
     const menuScreen = document.getElementById('menuScreen');
     const endScreen = document.getElementById('endScreen');
@@ -205,19 +216,215 @@ index.html
     let voiceEnabled = true;
     let gameState = 'menu';
 
-    let width = 0;
-    let height = 0;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#7dd3fc');
+    scene.fog = new THREE.FogExp2('#bae6fd', 0.014);
 
-    function resizeCanvas() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 180);
+    camera.position.set(0, 4.6, 8.2);
+    camera.lookAt(0, 1.4, -7);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const hemiLight = new THREE.HemisphereLight('#ffffff', '#4ade80', 1.15);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight('#fffbeb', 1.5);
+    dirLight.position.set(8, 16, 10);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 55;
+    const d = 14;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const groundGeo = new THREE.PlaneGeometry(140, 180);
+    const groundMat = new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.9 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, -0.05, -60);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const laneWidth = 2.6;
+    const trackWidth = laneWidth * 3;
+    const pathGeo = new THREE.BoxGeometry(trackWidth, 0.12, 160);
+    const pathMat = new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.75 });
+    const pathMesh = new THREE.Mesh(pathGeo, pathMat);
+    pathMesh.position.set(0, 0, -60);
+    pathMesh.receiveShadow = true;
+    scene.add(pathMesh);
+
+    const stripeGeo = new THREE.BoxGeometry(0.14, 0.14, 2.2);
+    const stripeMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.6 });
+    const stripes = [];
+    for (const xPos of [-laneWidth / 2, laneWidth / 2]) {
+      for (let z = 10; z > -110; z -= 6) {
+        const s = new THREE.Mesh(stripeGeo, stripeMat);
+        s.position.set(xPos, 0.02, z);
+        scene.add(s);
+        stripes.push(s);
+      }
     }
-    window.addEventListener('resize', resizeCanvas);
-    resizeCanvas();
+
+    function createTree3D() {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.36, 1.8, 8),
+        new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.9 })
+      );
+      trunk.position.y = 0.9;
+      trunk.castShadow = true;
+      g.add(trunk);
+
+      const foliageMat = new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.75 });
+      const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.45, 2.5, 8), foliageMat);
+      c1.position.y = 2.6;
+      c1.castShadow = true;
+      g.add(c1);
+
+      const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.1, 8), new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.75 }));
+      c2.position.y = 3.7;
+      c2.castShadow = true;
+      g.add(c2);
+      return g;
+    }
+
+    const trees = [];
+    for (let i = 0; i < 24; i++) {
+      const tree = createTree3D();
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = 8 - i * 4.5;
+      tree.position.set(side * (trackWidth / 2 + 2.2 + (i % 3) * 1.4), 0, z);
+      const sc = 0.8 + (i % 4) * 0.18;
+      tree.scale.set(sc, sc, sc);
+      scene.add(tree);
+      trees.push(tree);
+    }
+
+    function createSamuelTricycle3D() {
+      const root = new THREE.Group();
+
+      const wheelMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.5 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.4 });
+
+      function makeWheel(radius, width) {
+        const wg = new THREE.Group();
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 16), wheelMat);
+        tire.rotation.z = Math.PI / 2;
+        tire.castShadow = true;
+        wg.add(tire);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width + 0.04, 12), rimMat);
+        rim.rotation.z = Math.PI / 2;
+        wg.add(rim);
+        return wg;
+      }
+
+      const backWheel = makeWheel(0.46, 0.22);
+      backWheel.position.set(0, 0.46, 0.75);
+      root.add(backWheel);
+
+      const frontWheel = makeWheel(0.42, 0.2);
+      frontWheel.position.set(0, 0.42, -0.75);
+      root.add(frontWheel);
+
+      const frameMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.45 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.34, 1.35), frameMat);
+      body.position.set(0, 0.68, 0);
+      body.castShadow = true;
+      root.add(body);
+
+      const basket = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.34, 0.48),
+        new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.5 })
+      );
+      basket.position.set(0, 0.92, -0.68);
+      basket.castShadow = true;
+      root.add(basket);
+
+      const rider = new THREE.Group();
+      rider.position.set(0, 0.85, 0.12);
+
+      const shirt = new THREE.Mesh(
+        new THREE.BoxGeometry(0.58, 0.62, 0.42),
+        new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.6 })
+      );
+      shirt.position.y = 0.34;
+      shirt.castShadow = true;
+      rider.add(shirt);
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.36, 18, 18),
+        new THREE.MeshStandardMaterial({ color: '#fed7aa', roughness: 0.65 })
+      );
+      head.position.y = 0.98;
+      head.castShadow = true;
+      rider.add(head);
+
+      const eyeMat = new THREE.MeshStandardMaterial({ color: '#1e293b' });
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), eyeMat);
+      leftEye.position.set(-0.12, 1.02, -0.34);
+      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), eyeMat);
+      rightEye.position.set(0.12, 1.02, -0.34);
+      rider.add(leftEye, rightEye);
+
+      const crownMat = new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.4 });
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.24, 7), crownMat);
+      crown.position.y = 1.38;
+      crown.castShadow = true;
+      rider.add(crown);
+
+      root.add(rider);
+      scene.add(root);
+      return { root, rider, frontWheel, backWheel };
+    }
+
+    const samuel3D = createSamuelTricycle3D();
+
+    function createTextTexture(text, subText, bgColor, textColor) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = bgColor;
+      g.beginPath();
+      g.roundRect(14, 14, 228, 228, 36);
+      g.fill();
+      g.lineWidth = 10;
+      g.strokeStyle = '#ffffff';
+      g.stroke();
+
+      g.fillStyle = textColor;
+      g.font = '900 108px Arial';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(text, 128, 126);
+
+      if (subText) {
+        g.font = '800 28px Arial';
+        g.fillText(subText, 128, 206);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
 
     function speakChild(phrase) {
       if (!voiceEnabled || !('speechSynthesis' in window)) return;
@@ -261,16 +468,12 @@ index.html
         const list = ['letras', 'numeros', 'silabas'];
         pool = list[Math.floor(Math.random() * list.length)];
       }
-      if (pool === 'letras') {
-        return { typeLabel: 'Letra', value: LETTERS[Math.floor(Math.random() * LETTERS.length)] };
-      }
-      if (pool === 'numeros') {
-        return { typeLabel: 'Número', value: NUMBERS[Math.floor(Math.random() * NUMBERS.length)] };
-      }
+      if (pool === 'letras') return { typeLabel: 'Letra', value: LETTERS[Math.floor(Math.random() * LETTERS.length)] };
+      if (pool === 'numeros') return { typeLabel: 'Número', value: NUMBERS[Math.floor(Math.random() * NUMBERS.length)] };
       return { typeLabel: 'Sílaba', value: SYLLABLES[Math.floor(Math.random() * SYLLABLES.length)] };
     }
 
-    const samuel = {
+    const player = {
       lane: 1,
       x: 0,
       y: 0,
@@ -278,113 +481,52 @@ index.html
       jumping: false,
       duckTimer: 0,
       fallTimer: 0,
-      wheelAngle: 0,
       hearts: 0,
       lives: 3,
       distance: 0,
-      speed: 350
+      speed: 14
     };
 
     let obstacles = [];
     let hearts = [];
-    let birds = [];
-    let butterflies = [];
-    let bunnies = [];
-    let forestTrees = [];
-    let obstacleCooldown = 0.9;
-    let heartCooldown = 0.5;
-
-    function buildForestLife() {
-      birds = Array.from({ length: 5 }, (_, i) => ({
-        x: (width / 5) * i + 40,
-        y: 52 + (i % 3) * 26,
-        speed: 50 + (i % 3) * 18,
-        wing: i * 1.3
-      }));
-
-      butterflies = Array.from({ length: 6 }, (_, i) => ({
-        x: Math.random() * width,
-        y: height * 0.42 + Math.random() * (height * 0.24),
-        vx: (Math.random() > 0.5 ? 1 : -1) * (35 + Math.random() * 25),
-        wing: i * 0.9,
-        color: ['#f472b6', '#60a5fa', '#facc15', '#c084fc'][i % 4]
-      }));
-
-      bunnies = Array.from({ length: 4 }, (_, i) => ({
-        x: Math.random() * width,
-        baseY: height * 0.72 + (i % 2) * 34,
-        hop: i * 1.5,
-        dir: i % 2 === 0 ? 1 : -1
-      }));
-
-      forestTrees = Array.from({ length: 10 }, (_, i) => ({
-        side: i % 2 === 0 ? -1 : 1,
-        z: (i / 10)
-      }));
-    }
-    buildForestLife();
-
-    function getGroundY() {
-      return height * 0.75;
-    }
-
-    function getTrackMetrics() {
-      const cx = width * 0.5;
-      const topY = height * 0.34;
-      const botY = height * 0.94;
-      const topHalf = Math.min(width * 0.14, 92);
-      const botHalf = Math.min(width * 0.38, 255);
-      return { cx, topY, botY, topHalf, botHalf };
-    }
-
-    function laneToX(lane, z) {
-      const { cx, topHalf, botHalf } = getTrackMetrics();
-      const t = 1 - z;
-      const halfWidth = topHalf + (botHalf - topHalf) * t;
-      const laneWidth = (halfWidth * 2) / 3;
-      return cx + (lane - 1) * laneWidth;
-    }
-
-    function projectDepth(z) {
-      const { topY } = getTrackMetrics();
-      const groundY = getGroundY();
-      const t = 1 - z;
-      return {
-        y: topY + Math.pow(t, 1.42) * (groundY - topY + height * 0.08),
-        scale: 0.22 + Math.pow(t, 1.18) * 1.12
-      };
-    }
+    let obstacleCooldown = 1.1;
+    let heartCooldown = 0.7;
 
     function syncHud() {
-      scoreHearts.textContent = `❤️ ${samuel.hearts}`;
-      scoreLives.textContent = samuel.lives > 0 ? '💛'.repeat(samuel.lives) : '💔';
-      scoreDist.textContent = `${Math.floor(samuel.distance)}m`;
+      scoreHearts.textContent = `❤️ ${player.hearts}`;
+      scoreLives.textContent = player.lives > 0 ? '💛'.repeat(player.lives) : '💔';
+      scoreDist.textContent = `${Math.floor(player.distance)}m`;
+    }
+
+    function clearEntities() {
+      obstacles.forEach(o => scene.remove(o.mesh));
+      hearts.forEach(h => scene.remove(h.mesh));
+      obstacles = [];
+      hearts = [];
     }
 
     function startNewRun() {
-      samuel.lane = 1;
-      samuel.x = laneToX(1, 0);
-      samuel.y = getGroundY();
-      samuel.vy = 0;
-      samuel.jumping = false;
-      samuel.duckTimer = 0;
-      samuel.fallTimer = 0;
-      samuel.hearts = 0;
-      samuel.lives = 3;
-      samuel.distance = 0;
-      samuel.speed = 350;
-
-      obstacles = [];
-      hearts = [];
-      obstacleCooldown = 0.85;
-      heartCooldown = 0.45;
+      clearEntities();
+      player.lane = 1;
+      player.x = 0;
+      player.y = 0;
+      player.vy = 0;
+      player.jumping = false;
+      player.duckTimer = 0;
+      player.fallTimer = 0;
+      player.hearts = 0;
+      player.lives = 3;
+      player.distance = 0;
+      player.speed = 14;
+      obstacleCooldown = 1.0;
+      heartCooldown = 0.6;
       gameState = 'playing';
 
       menuScreen.style.display = 'none';
       endScreen.style.display = 'none';
       hud.style.display = 'flex';
       syncHud();
-      speakChild('Eba! Vamos correr no triciclo!');
+      speakChild('Eba! Vamos correr em 3D!');
     }
 
     document.getElementById('startBtn').addEventListener('click', startNewRun);
@@ -392,24 +534,24 @@ index.html
 
     function changeLane(delta) {
       if (gameState !== 'playing') return;
-      samuel.lane = Math.max(0, Math.min(2, samuel.lane + delta));
+      player.lane = Math.max(0, Math.min(2, player.lane + delta));
     }
 
     function triggerJump() {
       if (gameState !== 'playing') return;
-      if (!samuel.jumping) {
-        samuel.jumping = true;
-        samuel.vy = -570;
-        samuel.duckTimer = 0;
+      if (!player.jumping) {
+        player.jumping = true;
+        player.vy = 11.5;
+        player.duckTimer = 0;
       }
     }
 
     function triggerDuck() {
       if (gameState !== 'playing') return;
-      if (!samuel.jumping) {
-        samuel.duckTimer = 0.65;
+      if (!player.jumping) {
+        player.duckTimer = 0.65;
       } else {
-        samuel.vy = Math.max(samuel.vy, 300);
+        player.vy = Math.min(player.vy, -7);
       }
     }
 
@@ -422,14 +564,13 @@ index.html
 
     let swipeStartX = 0;
     let swipeStartY = 0;
-
-    canvas.addEventListener('touchstart', e => {
+    container.addEventListener('touchstart', e => {
       if (!e.touches.length) return;
       swipeStartX = e.touches[0].clientX;
       swipeStartY = e.touches[0].clientY;
     }, { passive: true });
 
-    canvas.addEventListener('touchend', e => {
+    container.addEventListener('touchend', e => {
       if (!e.changedTouches.length) return;
       const dx = e.changedTouches[0].clientX - swipeStartX;
       const dy = e.changedTouches[0].clientY - swipeStartY;
@@ -447,469 +588,26 @@ index.html
       const edu = getEducationalItem();
       const kinds = ['jump', 'duck', 'block'];
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
-      obstacles.push({
-        lane,
-        z: 1.0,
-        kind,
-        typeLabel: edu.typeLabel,
-        value: edu.value,
-        announced: false
-      });
-    }
 
-    function spawnHeart() {
-      const lane = Math.floor(Math.random() * 3);
-      hearts.push({
-        lane,
-        z: 1.0,
-        lift: Math.random() < 0.35 ? -42 : 0
-      });
-    }
+      const group = new THREE.Group();
+      const xPos = (lane - 1) * laneWidth;
+      const zPos = -58;
 
-    function startFallAnimation() {
-      gameState = 'falling';
-      samuel.fallTimer = 0.85;
-      samuel.lives = Math.max(0, samuel.lives - 1);
-      syncHud();
-      speakChild('Ai ai ai! Caiu do triciclo!');
-    }
-
-    function drawTree(x, y, scale) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(scale, scale);
-
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(-9, -28, 18, 28);
-
-      ctx.fillStyle = '#16a34a';
-      ctx.beginPath();
-      ctx.arc(0, -44, 28, 0, Math.PI * 2);
-      ctx.arc(-18, -32, 20, 0, Math.PI * 2);
-      ctx.arc(18, -32, 20, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-    }
-
-    function drawHeartItem(x, y, scale) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(scale, scale);
-      ctx.fillStyle = '#ec4899';
-      ctx.strokeStyle = '#fdf2f8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, 8);
-      ctx.bezierCurveTo(-14, -4, -14, -16, -5, -16);
-      ctx.bezierCurveTo(0, -16, 0, -11, 0, -11);
-      ctx.bezierCurveTo(0, -11, 0, -16, 5, -16);
-      ctx.bezierCurveTo(14, -16, 14, -4, 0, 8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    function drawSamuelTricycle(px, py, isDucking, isJumping, isFalling, timeSec) {
-      ctx.save();
-      ctx.translate(px, py);
-
-      if (isFalling) {
-        const p = 1 - Math.max(0, samuel.fallTimer / 0.85);
-        ctx.translate(p * 46, -Math.sin(p * Math.PI) * 34);
-        ctx.rotate(p * 1.45);
-      } else if (isJumping) {
-        ctx.rotate(-0.16);
-      }
-
-      if (isDucking) {
-        ctx.scale(1.04, 0.76);
-      }
-
-      const drawWheel = (wx, wy, radius) => {
-        ctx.save();
-        ctx.translate(wx, wy);
-        ctx.rotate(samuel.wheelAngle);
-        ctx.fillStyle = '#dc2626';
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 4;
-        ctx.stroke();
-        ctx.strokeStyle = '#fef9c3';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(-radius + 4, 0);
-        ctx.lineTo(radius - 4, 0);
-        ctx.moveTo(0, -radius + 4);
-        ctx.lineTo(0, radius - 4);
-        ctx.stroke();
-        ctx.restore();
-      };
-
-      drawWheel(-26, 12, 16);
-      drawWheel(26, 14, 14);
-
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(-26, 12);
-      ctx.lineTo(-4, -2);
-      ctx.lineTo(24, -14);
-      ctx.lineTo(26, 14);
-      ctx.stroke();
-
-      ctx.fillStyle = '#facc15';
-      ctx.strokeStyle = '#ca8a04';
-      ctx.lineWidth = 2;
-      ctx.fillRect(14, -29, 18, 13);
-      ctx.strokeRect(14, -29, 18, 13);
-
-      ctx.fillStyle = '#2563eb';
-      ctx.beginPath();
-      ctx.roundRect(-16, -12, 22, 8, 4);
-      ctx.fill();
-
-      const pedal = Math.sin(timeSec * 14) * 7;
-      ctx.strokeStyle = '#fed7aa';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(-6, -6);
-      ctx.lineTo(6 + pedal, 4 - Math.abs(pedal) * 0.4);
-      ctx.stroke();
-
-      ctx.fillStyle = '#2563eb';
-      ctx.beginPath();
-      ctx.ellipse(9 + pedal, 6, 8, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.roundRect(-14, -20, 18, 11, 5);
-      ctx.fill();
-
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.roundRect(-14, -41, 22, 23, 7);
-      ctx.fill();
-      ctx.fillStyle = '#2563eb';
-      ctx.fillRect(-14, -35, 22, 4);
-      ctx.fillRect(-14, -27, 22, 4);
-
-      ctx.fillStyle = '#fed7aa';
-      ctx.beginPath();
-      ctx.arc(0, -55, 15, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#1e293b';
-      ctx.beginPath();
-      ctx.arc(-4, -56, 2.3, 0, Math.PI * 2);
-      ctx.arc(6, -56, 2.3, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#fbbf24';
-      ctx.beginPath();
-      ctx.moveTo(-14, -61);
-      ctx.lineTo(-10, -77);
-      ctx.lineTo(-3, -66);
-      ctx.lineTo(2, -80);
-      ctx.lineTo(8, -66);
-      ctx.lineTo(15, -73);
-      ctx.lineTo(13, -59);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.restore();
-    }
-
-    function drawForestScene(timeSec, dt) {
-      const { cx, topY, botY, topHalf, botHalf } = getTrackMetrics();
-
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, topY + 20);
-      skyGrad.addColorStop(0, '#38bdf8');
-      skyGrad.addColorStop(1, '#bae6fd');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, width, topY + 20);
-
-      const meadowGrad = ctx.createLinearGradient(0, topY, 0, height);
-      meadowGrad.addColorStop(0, '#4ade80');
-      meadowGrad.addColorStop(1, '#15803d');
-      ctx.fillStyle = meadowGrad;
-      ctx.fillRect(0, topY, width, height - topY);
-
-      forestTrees.forEach(tree => {
-        if (gameState === 'playing') {
-          tree.z -= (samuel.speed * dt) / 850;
-          if (tree.z < 0) tree.z += 1;
-        }
-        const proj = projectDepth(tree.z);
-        const sideOffset = tree.side * (topHalf + (botHalf - topHalf) * (1 - tree.z) + 46 * proj.scale);
-        drawTree(cx + sideOffset, proj.y, proj.scale * 0.95);
-      });
-
-      ctx.fillStyle = '#fde68a';
-      ctx.beginPath();
-      ctx.moveTo(cx - topHalf, topY);
-      ctx.lineTo(cx + topHalf, topY);
-      ctx.lineTo(cx + botHalf, botY);
-      ctx.lineTo(cx - botHalf, botY);
-      ctx.closePath();
-      ctx.fill();
-
-      const dashScroll = (samuel.distance * 18) % 36;
-      for (const frac of [-1 / 3, 1 / 3]) {
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([14, 14]);
-        ctx.lineDashOffset = -dashScroll;
-        ctx.beginPath();
-        ctx.moveTo(cx + topHalf * 3 * frac, topY);
-        ctx.lineTo(cx + botHalf * 3 * frac, botY);
-        ctx.stroke();
-      }
-      ctx.setLineDash([]);
-
-      birds.forEach(b => {
-        b.x += b.speed * dt;
-        if (b.x > width + 30) b.x = -30;
-        b.wing += 9 * dt;
-        const flapY = Math.sin(b.wing) * 5;
-        ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(b.x - 8, b.y + flapY);
-        ctx.quadraticCurveTo(b.x - 4, b.y - 5, b.x, b.y);
-        ctx.quadraticCurveTo(b.x + 4, b.y - 5, b.x + 8, b.y + flapY);
-        ctx.stroke();
-      });
-
-      butterflies.forEach(bf => {
-        bf.x += bf.vx * dt;
-        if (bf.x < 20 || bf.x > width - 20) bf.vx *= -1;
-        bf.wing += 14 * dt;
-        const wingW = Math.abs(Math.sin(bf.wing)) * 7 + 2;
-        ctx.fillStyle = bf.color;
-        ctx.beginPath();
-        ctx.ellipse(bf.x - wingW * 0.6, bf.y, wingW, 5, -0.3, 0, Math.PI * 2);
-        ctx.ellipse(bf.x + wingW * 0.6, bf.y, wingW, 5, 0.3, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      bunnies.forEach(bn => {
-        bn.hop += 5 * dt;
-        bn.x += bn.dir * 22 * dt;
-        if (bn.x < 24) bn.dir = 1;
-        if (bn.x > width - 24) bn.dir = -1;
-        const jumpH = Math.abs(Math.sin(bn.hop)) * 11;
-        ctx.save();
-        ctx.translate(bn.x, bn.baseY - jumpH);
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 9, 7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.ellipse(-3, -10, 2.5, 7, -0.15, 0, Math.PI * 2);
-        ctx.ellipse(2, -10, 2.5, 7, 0.15, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      });
-    }
-
-    let lastTimestamp = performance.now();
-
-    function frame(now) {
-      const dt = Math.min(0.05, (now - lastTimestamp) / 1000);
-      lastTimestamp = now;
-      const timeSec = now / 1000;
-
-      drawForestScene(timeSec, dt);
-
-      const groundY = getGroundY();
-      const { cx, topHalf, botHalf } = getTrackMetrics();
-
-      if (gameState === 'playing' || gameState === 'falling') {
-        if (gameState === 'playing') {
-          samuel.speed = Math.min(570, samuel.speed + dt * 4.5);
-          samuel.distance += (samuel.speed * dt) / 28;
-          samuel.wheelAngle += (samuel.speed * dt) / 14;
-
-          const targetX = laneToX(samuel.lane, 0);
-          samuel.x += (targetX - samuel.x) * Math.min(1, dt * 14);
-
-          if (samuel.jumping) {
-            samuel.y += samuel.vy * dt;
-            samuel.vy += 1480 * dt;
-            if (samuel.y >= groundY) {
-              samuel.y = groundY;
-              samuel.vy = 0;
-              samuel.jumping = false;
-            }
-          } else {
-            samuel.y = groundY;
-          }
-
-          if (samuel.duckTimer > 0) {
-            samuel.duckTimer = Math.max(0, samuel.duckTimer - dt);
-          }
-
-          obstacleCooldown -= dt;
-          if (obstacleCooldown <= 0) {
-            spawnObstacle();
-            obstacleCooldown = Math.max(1.05, 1.82 - (samuel.speed - 350) / 420);
-          }
-
-          heartCooldown -= dt;
-          if (heartCooldown <= 0) {
-            spawnHeart();
-            heartCooldown = 0.65;
-          }
-
-          syncHud();
-        } else {
-          samuel.fallTimer -= dt;
-          if (samuel.fallTimer <= 0) {
-            if (samuel.lives <= 0) {
-              gameState = 'gameover';
-              hud.style.display = 'none';
-              endScreen.style.display = 'flex';
-              endSummary.textContent = `Corações: ${samuel.hearts} • Distância: ${Math.floor(samuel.distance)}m`;
-            } else {
-              obstacles = [];
-              samuel.lane = 1;
-              samuel.x = laneToX(1, 0);
-              samuel.y = groundY;
-              samuel.vy = 0;
-              samuel.jumping = false;
-              samuel.duckTimer = 0;
-              gameState = 'playing';
-              speakChild('Vamos lá de novo!');
-            }
-          }
-        }
-
-        for (let i = hearts.length - 1; i >= 0; i--) {
-          const hItem = hearts[i];
-          if (gameState === 'playing') hItem.z -= (samuel.speed * dt) / 780;
-
-          const proj = projectDepth(Math.max(0, hItem.z));
-          const span = topHalf * 2 + (botHalf * 2 - topHalf * 2) * (1 - hItem.z);
-          const hx = cx + (hItem.lane - 1) * (span / 3);
-          const hy = proj.y - 24 * proj.scale + hItem.lift * proj.scale;
-
-          drawHeartItem(hx, hy, proj.scale * 1.15);
-
-          if (gameState === 'playing' && hItem.z <= 0.12 && hItem.z >= -0.05) {
-            if (Math.abs(hx - samuel.x) < 34 && Math.abs(hy - (samuel.y - 20)) < 36) {
-              samuel.hearts += 1;
-              if (samuel.hearts % 15 === 0 && samuel.lives < 5) {
-                samuel.lives += 1;
-                speakChild('Ganhou mais uma vida!');
-              }
-              hearts.splice(i, 1);
-              syncHud();
-              continue;
-            }
-          }
-          if (hItem.z < -0.15) hearts.splice(i, 1);
-        }
-
-        for (let i = obstacles.length - 1; i >= 0; i--) {
-          const ob = obstacles[i];
-          if (gameState === 'playing') ob.z -= (samuel.speed * dt) / 780;
-
-          if (gameState === 'playing' && !ob.announced && ob.z < 0.45) {
-            ob.announced = true;
-            speakChild(`${ob.typeLabel} ${ob.value}`);
-          }
-
-          const proj = projectDepth(Math.max(0, ob.z));
-          const span = topHalf * 2 + (botHalf * 2 - topHalf * 2) * (1 - ob.z);
-          const ox = cx + (ob.lane - 1) * (span / 3);
-
-          ctx.save();
-          ctx.translate(ox, proj.y);
-          ctx.scale(proj.scale, proj.scale);
-
-          if (ob.kind === 'jump') {
-            ctx.fillStyle = '#f59e0b';
-            ctx.strokeStyle = '#78350f';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.roundRect(-26, -24, 52, 24, 6);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#ffffff';
-            ctx.font = '900 18px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText(ob.value, 0, -6);
-          } else if (ob.kind === 'duck') {
-            ctx.strokeStyle = '#78350f';
-            ctx.lineWidth = 5;
-            ctx.beginPath();
-            ctx.moveTo(-26, 0);
-            ctx.lineTo(-26, -64);
-            ctx.moveTo(26, 0);
-            ctx.lineTo(26, -64);
-            ctx.stroke();
-            ctx.fillStyle = '#3b82f6';
-            ctx.beginPath();
-            ctx.roundRect(-30, -68, 60, 26, 6);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#ffffff';
-            ctx.font = '900 18px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText(ob.value, 0, -49);
-          } else {
-            ctx.fillStyle = '#8b5cf6';
-            ctx.strokeStyle = '#4c1d95';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.roundRect(-26, -62, 52, 62, 8);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#fef08a';
-            ctx.font = '900 22px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText(ob.value, 0, -24);
-          }
-
-          ctx.restore();
-
-          if (gameState === 'playing' && ob.z <= 0.1 && ob.z >= -0.04) {
-            const sameLane = Math.abs(ox - samuel.x) < 32;
-            let collided = false;
-            if (sameLane) {
-              if (ob.kind === 'jump' && samuel.y > groundY - 26) collided = true;
-              else if (ob.kind === 'duck' && samuel.duckTimer <= 0) collided = true;
-              else if (ob.kind === 'block') collided = true;
-            }
-            if (collided) {
-              startFallAnimation();
-              break;
-            }
-          }
-
-          if (ob.z < -0.15) obstacles.splice(i, 1);
-        }
-
-        drawSamuelTricycle(
-          samuel.x,
-          samuel.y,
-          samuel.duckTimer > 0,
-          samuel.jumping,
-          gameState === 'falling',
-          timeSec
+      if (kind === 'jump') {
+        const tex = createTextTexture(edu.value, edu.typeLabel, '#f59e0b', '#ffffff');
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 0.85, 0.85),
+          new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 })
         );
-      } else {
-        drawSamuelTricycle(cx, groundY, false, false, false, timeSec);
-      }
-
-      requestAnimationFrame(frame);
-    }
-
-    requestAnimationFrame(frame);
-  </script>
-</body>
-</html>
+        box.position.y = 0.425;
+        box.castShadow = true;
+        group.add(box);
+      } else if (kind === 'duck') {
+        const postMat = new THREE.MeshStandardMaterial({ color: '#78350f' });
+        const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 8), postMat);
+        p1.position.set(-0.75, 1.1, 0);
+        const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 8), postMat);
+        p2.position.set(0.75, 1.1, 0);
+        const tex = createTextTexture(edu.value, edu.typeLabel, '#3b82f6', '#ffffff');
+        const bar = new THREE.Mesh(
+ 
